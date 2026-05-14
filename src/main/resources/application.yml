@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: finguard
+
+  # 기본 H2 인메모리 DB (개발/테스트용)
+  datasource:
+    url: jdbc:h2:mem:finguarddb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        format_sql: false
+    show-sql: false
+    open-in-view: false
+
+server:
+  port: 8080
+
+# Swagger UI 설정
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    com.finguard: DEBUG
+    org.hibernate.SQL: WARN
+
+# 외부 API 키 설정 (실제 값은 application-local.yml 또는 환경변수로 관리)
+external:
+  opendart:
+    api-key: ${OPENDART_API_KEY:}
+    base-url: https://opendart.fss.or.kr/api
