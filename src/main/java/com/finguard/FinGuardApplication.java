@@ -4,6 +4,7 @@ import com.finguard.global.config.OpenDartProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * FinGuard - 공공 금융 데이터 기반 기업 리스크 분석 및 예금자보호 정보 제공 플랫폼
@@ -14,6 +15,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
  * - 예금자보호 금융상품 정보 조회
  */
 @SpringBootApplication
+@EnableScheduling
 @EnableConfigurationProperties(OpenDartProperties.class)
 public class FinGuardApplication {
 

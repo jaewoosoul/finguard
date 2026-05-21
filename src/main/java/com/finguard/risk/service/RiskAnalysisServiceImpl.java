@@ -1,6 +1,9 @@
 package com.finguard.risk.service;
 
+import com.finguard.common.client.AiRiskApiClient;
 import com.finguard.common.client.StockApiClient;
+import com.finguard.common.client.dto.AiRiskRequest;
+import com.finguard.common.client.dto.AiRiskResponse;
 import com.finguard.common.client.dto.StockPriceData;
 import com.finguard.company.domain.Company;
 import com.finguard.company.repository.CompanyRepository;
@@ -42,6 +45,12 @@ public class RiskAnalysisServiceImpl implements RiskAnalysisService {
     private static final double VOLATILITY_HIGH_THRESHOLD = 6.0;
     private static final double VOLATILITY_MID_THRESHOLD = 3.0;
 
+    // 공시 시간 가중치 구간 (일)
+    private static final int DISCLOSURE_RECENT_DAYS = 14;
+    private static final int DISCLOSURE_MID_DAYS = 30;
+    private static final double DISCLOSURE_MID_WEIGHT = 0.5;
+    private static final double DISCLOSURE_OLD_WEIGHT = 0.2;
+
     // 거래량 급증 임계값 (최근 5일 평균 / 이전 25일 평균)
     private static final double VOLUME_SURGE_THRESHOLD = 2.0;
 
@@ -49,6 +58,7 @@ public class RiskAnalysisServiceImpl implements RiskAnalysisService {
     private final StockApiClient stockApiClient;
     private final DisclosureRepository disclosureRepository;
     private final RiskAnalysisRepository riskAnalysisRepository;
+    private final AiRiskApiClient aiRiskApiClient;
 
     @Override
     @Transactional
@@ -99,7 +109,14 @@ public class RiskAnalysisServiceImpl implements RiskAnalysisService {
         int keywordScore = evaluateDisclosureKeywords(recentDisclosures, reasons);
         totalScore += keywordScore;
 
-        // 최종 점수 0~100 범위 고정
+        // ── AI 분석 (Python FastAPI 서버, 서버 미실행 시 자동 폴백) ──────────────
+        AiRiskResponse aiResponse = aiRiskApiClient.analyze(buildAiRequest(company.getStockCode(), prices, recentDisclosures));
+        if (aiResponse != null) {
+            totalScore = Math.max(totalScore, aiResponse.aiScore());
+            reasons.addAll(aiResponse.reasons());
+        }
+
+        // AI 점수 반영 후 최종 점수/레벨 확정
         int finalScore = Math.min(100, Math.max(0, totalScore));
         RiskLevel riskLevel = RiskLevel.from(finalScore);
 
@@ -172,21 +189,34 @@ public class RiskAnalysisServiceImpl implements RiskAnalysisService {
      * 배경: 소송·횡령·감사의견·영업손실 등 공시는 재무 건전성 악화의 선행 지표
      */
     private int evaluateDisclosureKeywords(List<Disclosure> disclosures, List<String> reasons) {
-        int score = 0;
+        double score = 0;
+        LocalDate today = LocalDate.now();
+
         for (Disclosure disclosure : disclosures) {
             if (score >= KEYWORD_SCORE_MAX) break;
 
             for (String keyword : RISK_KEYWORDS) {
                 if (disclosure.getTitle().contains(keyword)) {
-                    score = Math.min(score + KEYWORD_SCORE_PER_ITEM, KEYWORD_SCORE_MAX);
-                    reasons.add(String.format("위험 공시 감지 [%s]: \"%s\" (%s)",
-                            keyword, disclosure.getTitle(), disclosure.getDisclosureDate()));
+                    long daysAgo = today.toEpochDay() - disclosure.getDisclosureDate().toEpochDay();
+                    double weight = daysAgo <= DISCLOSURE_RECENT_DAYS ? 1.0
+                            : daysAgo <= DISCLOSURE_MID_DAYS ? DISCLOSURE_MID_WEIGHT
+                            : DISCLOSURE_OLD_WEIGHT;
+
+                    double added = KEYWORD_SCORE_PER_ITEM * weight;
+                    score = Math.min(score + added, KEYWORD_SCORE_MAX);
+
+                    String period = daysAgo <= DISCLOSURE_RECENT_DAYS ? "최근 14일"
+                            : daysAgo <= DISCLOSURE_MID_DAYS ? "15~30일 전"
+                            : "31~90일 전";
+                    reasons.add(String.format("위험 공시 감지 [%s] (%s, 가중치 %.0f%%): \"%s\" (%s)",
+                            keyword, period, weight * 100,
+                            disclosure.getTitle(), disclosure.getDisclosureDate()));
                     disclosure.markRiskDetected();
-                    break; // 공시 1건당 키워드 1개만 카운트
+                    break;
                 }
             }
         }
-        return score;
+        return (int) Math.round(score);
     }
 
     private double calculateAvgAbsDailyReturn(List<StockPriceData> prices) {
@@ -199,6 +229,16 @@ public class RiskAnalysisServiceImpl implements RiskAnalysisService {
             }
         }
         return dailyReturns.stream().mapToDouble(d -> d).average().orElse(0.0);
+    }
+
+    private AiRiskRequest buildAiRequest(String stockCode, List<StockPriceData> prices, List<Disclosure> disclosures) {
+        List<AiRiskRequest.StockPriceItem> priceItems = prices.stream()
+                .map(p -> new AiRiskRequest.StockPriceItem(p.tradeDate(), p.closePrice(), p.volume()))
+                .toList();
+        List<AiRiskRequest.DisclosureItem> disclosureItems = disclosures.stream()
+                .map(d -> new AiRiskRequest.DisclosureItem(d.getTitle(), d.getDisclosureDate()))
+                .toList();
+        return new AiRiskRequest(stockCode, priceItems, disclosureItems);
     }
 
     private Company findCompany(Long companyId) {

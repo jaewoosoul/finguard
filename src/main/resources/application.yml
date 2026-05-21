@@ -45,3 +45,8 @@ external:
   opendart:
     api-key: ${OPENDART_API_KEY:}
     base-url: https://opendart.fss.or.kr/api
+
+# AI 서버 설정 (Python FastAPI)
+ai:
+  server:
+    url: ${AI_SERVER_URL:http://localhost:8000}

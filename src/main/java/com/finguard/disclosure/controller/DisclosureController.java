@@ -3,6 +3,7 @@ package com.finguard.disclosure.controller;
 import com.finguard.common.client.DisclosureApiClient;
 import com.finguard.common.client.dto.DisclosureData;
 import com.finguard.common.dto.ApiResponse;
+import com.finguard.disclosure.service.DisclosureSyncService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +21,7 @@ import java.util.List;
 public class DisclosureController {
 
     private final DisclosureApiClient disclosureApiClient;
+    private final DisclosureSyncService disclosureSyncService;
 
     @Operation(
             summary = "공시 목록 조회",
@@ -35,5 +37,15 @@ public class DisclosureController {
     ) {
         List<DisclosureData> result = disclosureApiClient.fetchDisclosures(stockCode, from, to);
         return ApiResponse.success(result);
+    }
+
+    @Operation(
+            summary = "전체 기업 공시 수동 동기화",
+            description = "OpenDART에서 모든 기업의 최근 90일 공시를 가져와 DB에 저장합니다."
+    )
+    @PostMapping("/sync")
+    public ApiResponse<String> syncAll() {
+        disclosureSyncService.syncAll();
+        return ApiResponse.success("공시 동기화 완료");
     }
 }

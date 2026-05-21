@@ -59,4 +59,15 @@ public class CompanyController {
             @PathVariable Long companyId) {
         return ApiResponse.success(riskAnalysisService.analyzeAndGetRisk(companyId));
     }
+
+    @Operation(
+            summary = "기업 리스크 강제 재분석",
+            description = "당일 캐시된 결과를 무시하고 즉시 새로 분석합니다. AI 서버가 실행 중이면 AI 점수도 반영됩니다."
+    )
+    @PostMapping("/{companyId}/risk/analyze")
+    public ApiResponse<RiskAnalysisResponse> forceAnalyze(
+            @Parameter(description = "기업 ID", example = "1")
+            @PathVariable Long companyId) {
+        return ApiResponse.success(riskAnalysisService.forceAnalyze(companyId));
+    }
 }
