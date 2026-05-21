@@ -26,7 +26,6 @@ import java.time.LocalDate;
  * </ul>
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class DataInitializer implements ApplicationRunner {
 
